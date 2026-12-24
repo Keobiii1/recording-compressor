@@ -101,7 +101,12 @@ async function work() {
       ? [{ blob: item.file, from: 0, to: item.duration }]
       : await compress(item.file, {
         start: item.start, end: item.end, sound: item.sound && item.hasSound, signal: item.job.signal,
-        onProgress: (i, done) => { item.chunks[i].done = done; drawProgress(item); },
+        onProgress: (i, done) => {
+          item.chunks[i].done = done;
+          if (performance.now() - (item.drawn ?? 0) < 250) return; // drawing every frame slows the compressing down
+          item.drawn = performance.now();
+          drawProgress(item);
+        },
       });
     Object.assign(item, { parts: parts.map(p => ({ ...p, url: URL.createObjectURL(p.blob) })), part: 0, sent: 0, saved: false, took: (performance.now() - item.began) / 1000, state: 'done' });
     if (item === current) play();
@@ -247,6 +252,13 @@ function drawDelivery() {
   $('status').classList.toggle('bad', !!item.bad);
   $('discord-open').textContent = hook ? `Discord: ${hook.name}` : 'Connect Discord';
 }
+
+// Laptops slow down a lot on battery, and that is easy to mistake for a slow page.
+navigator.getBattery?.().then(battery => {
+  const check = () => { $('battery').hidden = battery.charging; };
+  battery.addEventListener('chargingchange', check);
+  check();
+}).catch(() => {});
 
 /* ---------- Sending and saving ---------- */
 

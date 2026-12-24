@@ -81,7 +81,7 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 #frames { position: absolute; inset: 0 var(--edge); background: #262a52; overflow: hidden; }
 #pictures { position: absolute; inset: 0; display: flex; }
 #pictures canvas { flex: 1 1 0; min-width: 0; height: 100%; object-fit: cover; }
-#veils div { position: absolute; top: 0; bottom: 0; transform-origin: right; background: rgb(12 14 31 / .78); box-shadow: inset 1px 0 0 rgb(245 182 46 / .35); transition: transform .25s linear; }
+#veils div { position: absolute; top: 0; bottom: 0; transform-origin: right; background: rgb(12 14 31 / .78); box-shadow: inset 1px 0 0 rgb(245 182 46 / .35); }
 .cut { position: absolute; top: 0; bottom: 0; background: rgb(12 14 31 / .82); }
 #cut-left { left: 0; } #cut-right { right: 0; }
 #kept { position: absolute; top: 0; bottom: 0; border-block: 3px solid var(--amber); }
@@ -104,6 +104,7 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .check { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; padding: 0 .6rem; cursor: pointer; }
 .check input { width: 1.1rem; height: 1.1rem; accent-color: var(--amber); }
 #working progress { flex: 1 1 8rem; height: 8px; accent-color: var(--amber); }
+#battery { flex-basis: 100%; color: var(--amber); }
 #parts button[aria-pressed=true] { background: var(--amber); color: #191c3a; }
 #problem { padding-block: 1.6rem; font-size: 1.05rem; }
 #problem-text { color: #ffb3ab; flex: 1 1 16rem; }
