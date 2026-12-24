@@ -1,9 +1,9 @@
 // Compresses one chunk of the recording. Several of these run at the same time.
-import * as MB from './mediabunny.min.js';
+import * as MB from './vendor/mediabunny.min.js';
 
 let video;
 
-onmessage = async ({ data: { file, config, first, last } }) => {
+onmessage = async ({ data: { file, config, start, first, last } }) => {
   try {
     video ??= await new MB.Input({ source: new MB.BlobSource(file), formats: MB.ALL_FORMATS }).getPrimaryVideoTrack();
     const { width, height, framerate: fps } = config;
@@ -27,7 +27,7 @@ onmessage = async ({ data: { file, config, first, last } }) => {
     // Reading H.264 on the processor is quicker here: frames from the graphics card would have to be copied back first.
     // Other formats, such as HEVC, may only work on the graphics card.
     const sink = new MB.VideoSampleSink(video, { hardwareAcceleration: video.codec === 'avc' ? 'prefer-software' : 'no-preference' });
-    const times = Array.from({ length: last - first }, (_, k) => (first + k) / fps);
+    const times = Array.from({ length: last - first }, (_, k) => start + (first + k) / fps);
     let n = first;
     for await (const sample of sink.samplesAtTimestamps(times)) {
       if (failed) throw failed;

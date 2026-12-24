@@ -4,89 +4,151 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Recording Compressor</title>
-<meta name="description" content="Shrink a screen recording to under 20 MB so it can be sent on Discord. Works inside your browser.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230b6e69'/><path d='M12 9l11 7-11 7z' fill='white'/></svg>">
-<style>
-  :root {
-    color-scheme: light dark;
-    --page: light-dark(#eef2f4, #10171c); --card: light-dark(#ffffff, #18222a); --ink: light-dark(#16232c, #e6edf1);
-    --soft: light-dark(#53646f, #9db0bc); --line: light-dark(#c4d0d7, #34444f); --accent: light-dark(#0b6e69, #4cc2b9);
-    --on-accent: light-dark(#ffffff, #08211f); --bad: light-dark(#a3271c, #ff9d92);
-  }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
-  body { margin: 0; background: var(--page); color: var(--ink); font: 1rem/1.55 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
-  main { max-width: 42rem; margin: 0 auto; padding: clamp(1.5rem, 6vw, 4rem) 1.25rem; }
-  h1 { font-size: clamp(1.7rem, 5vw, 2.3rem); line-height: 1.15; letter-spacing: -.02em; margin: 0 0 .5rem; text-wrap: balance; }
-  h2 { font-size: 1.25rem; margin: 0; }
-  p { margin: 0 0 1rem; }
-  .soft { color: var(--soft); }
-  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1.5rem; margin-top: 1.5rem; }
-  #drop { display: grid; place-items: center; gap: .35rem; min-height: 15rem; text-align: center; border: 2px dashed var(--line); cursor: pointer; }
-  #drop:hover, #drop.over { border-color: var(--accent); }
-  #drop:focus-within { outline: 3px solid var(--accent); outline-offset: 3px; }
-  #drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-  #drop > span { display: block; }
-  .button { display: inline-block; border: 0; border-radius: 9px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; padding: .7rem 1.2rem; text-decoration: none; cursor: pointer; }
-  .button:focus-visible, .link:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
-  .link { background: none; border: 0; padding: .4rem 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }
-  .name { overflow-wrap: anywhere; font-weight: 600; margin: 0; }
-  progress { width: 100%; height: .8rem; margin: 1rem 0 .5rem; accent-color: var(--accent); }
-  .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; font-variant-numeric: tabular-nums; }
-  .sizes { font-size: 1.5rem; font-weight: 650; letter-spacing: -.01em; margin: .25rem 0 .5rem; font-variant-numeric: tabular-nums; }
-  .file { border-top: 1px solid var(--line); padding-top: 1.25rem; margin-top: 1.25rem; }
-  video { display: block; width: 100%; max-height: 24rem; background: #000; border-radius: 8px; margin: .75rem 0 1rem; }
-  #result:focus { outline: none; }
-  #error { border-color: var(--bad); }
-  #error h2 { color: var(--bad); margin-bottom: .5rem; }
-  ol { padding-left: 1.3rem; margin: 0; }
-  li { margin-bottom: .35rem; }
-</style>
+<meta name="description" content="Get a screen recording under 20 MB so it can be sent on Discord. Works inside your browser.">
+<!-- The page can only talk to itself and to Discord, so a recording can't end up anywhere else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'self' https://discord.com; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#e6e9f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#12142a" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icon.svg">
+<link rel="preload" href="fonts/onest.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
+<header class="top">
+  <span class="brand"><img src="icon.svg" alt="" width="30" height="30">Recording Compressor</span>
+  <button id="discord-open" class="quiet" type="button">Connect Discord</button>
+</header>
+
 <main>
-  <h1>Make a recording small enough for Discord</h1>
-  <p class="soft">Shrinks a screen recording to under 20 MB and keeps the text readable. Your video stays on this computer.</p>
+  <div id="intro">
+    <h1>Get your test recording under 20 MB</h1>
+    <p>Trim it, shrink it and send it on Discord. The video stays on this computer until you send it.</p>
+  </div>
 
-  <label id="drop" class="panel">
-    <input id="pick" type="file" accept="video/*,.mp4,.webm,.mkv,.mov">
-    <span>
-      <span class="button">Choose a recording</span>
-      <span class="soft" style="display:block;margin-top:.9rem">or drop it here. Snipping Tool saves them in Videos &gt; Screen Recordings.</span>
-    </span>
-  </label>
+  <nav id="queue" aria-label="Recordings" hidden>
+    <ul id="queue-list"></ul>
+    <label class="add quiet"><input type="file" class="pick" accept="video/*,.mp4,.webm,.mkv,.mov" multiple>Add recordings</label>
+    <button id="run-all" class="quiet" type="button" hidden></button>
+  </nav>
 
-  <section id="working" class="panel" hidden>
-    <p class="name" id="working-name"></p>
-    <progress id="bar" max="1" value="0" aria-label="Compressing"></progress>
-    <div class="row soft"><span id="percent">0%</span><span id="left">Starting…</span></div>
-    <p class="soft" style="margin:1rem 0 0">Keep this tab open until it finishes.</p>
-  </section>
+  <div class="bench">
+    <section class="stage" aria-label="Recording">
+      <label id="drop">
+        <input type="file" class="pick" accept="video/*,.mp4,.webm,.mkv,.mov" multiple>
+        <span class="drop-text">
+          <span class="go">Choose recordings</span>
+          <span>or drop them here</span>
+          <span class="hint">The Snipping Tool saves them in Videos &gt; Screen Recordings</span>
+        </span>
+        <span class="blank" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+      </label>
 
-  <section id="result" class="panel" tabindex="-1" hidden>
-    <h2 id="result-title"></h2>
-    <p class="sizes" id="sizes"></p>
-    <p class="soft" id="result-note"></p>
-    <div id="files"></div>
-    <button class="link again" type="button">Compress another recording</button>
-  </section>
+      <div id="viewer" hidden>
+        <video id="player" controls preload="metadata"></video>
+        <div id="strip">
+          <div id="frames">
+            <div id="pictures"></div>
+            <div id="veils"></div>
+            <div id="cut-left" class="cut"></div><div id="cut-right" class="cut"></div>
+            <div id="kept"></div>
+            <div id="playhead"></div>
+          </div>
+          <input type="range" id="trim-start" min="0" step="any" aria-label="Start of the part to keep">
+          <input type="range" id="trim-end" min="0" step="any" aria-label="End of the part to keep">
+        </div>
 
-  <section id="error" class="panel" role="alert" hidden>
-    <h2>That didn’t work</h2>
-    <p id="error-text"></p>
-    <button class="button again" type="button">Try another recording</button>
-  </section>
+        <div id="setup" class="bar">
+          <div class="trim">
+            <button type="button" id="start-here" title="Keep the video from the moment shown">Cut before this</button>
+            <button type="button" id="end-here" title="Keep the video up to the moment shown">Cut after this</button>
+            <button type="button" id="trim-reset" hidden>Undo trim</button>
+            <label class="check"><input type="checkbox" id="sound">Keep sound</label>
+          </div>
+          <div class="act">
+            <p id="setup-text"></p>
+            <button type="button" id="run" class="go"></button>
+          </div>
+        </div>
 
-  <section class="panel">
-    <h2 style="margin-bottom:.6rem">How to send it</h2>
-    <ol>
-      <li>Record with the Snipping Tool, same as before.</li>
-      <li>Choose the recording here and wait for it to finish.</li>
-      <li>Play it to check that you can read everything.</li>
-      <li>Download it, then drop it in Discord.</li>
-    </ol>
-  </section>
+        <div id="working" class="bar" hidden>
+          <p><strong id="percent"></strong> <span id="left"></span></p>
+          <progress id="progress" max="1" aria-label="Compressing"></progress>
+          <button type="button" id="cancel">Cancel</button>
+        </div>
+
+        <div id="finished" class="bar" hidden>
+          <p><strong id="sizes"></strong> <span id="took"></span></p>
+          <div id="parts" role="group" aria-label="Parts"></div>
+          <button type="button" id="again">Change and redo</button>
+        </div>
+
+        <div id="problem" class="bar" role="alert" hidden>
+          <p id="problem-text"></p>
+          <button type="button" id="retry">Try again</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="how" class="side">
+      <h2>How it works</h2>
+      <ol>
+        <li>Record your test with the Snipping Tool, same as always.</li>
+        <li>Drop the recording here. Cut off the start or end if you don’t need it.</li>
+        <li>Compress it. While it runs, write what you tested.</li>
+        <li>Send it to Discord, or download it and drop it in the chat.</li>
+      </ol>
+      <p class="soft">Use an up-to-date Chrome or Edge.</p>
+    </section>
+
+    <form id="note" class="side" hidden>
+      <h2>Test note</h2>
+      <label for="title">What did you test?</label>
+      <input id="title" type="text" maxlength="120" autocomplete="off" placeholder="Save a visit while offline">
+      <fieldset>
+        <legend>Result</legend>
+        <div class="choice">
+          <label class="none"><input type="radio" name="result" value="" checked><span>Not set</span></label>
+          <label class="pass"><input type="radio" name="result" value="passed"><span>Passed</span></label>
+          <label class="fail"><input type="radio" name="result" value="failed"><span>Failed</span></label>
+        </div>
+      </fieldset>
+      <label for="details">Notes</label>
+      <textarea id="details" rows="4" maxlength="1500" placeholder="Steps, browser, ticket number, what went wrong"></textarea>
+      <label for="tester">Your name</label>
+      <input id="tester" type="text" maxlength="60" autocomplete="name">
+
+      <div class="deliver">
+        <button type="button" id="send" class="main" hidden>Send to Discord</button>
+        <button type="button" id="download" class="main" disabled>Download</button>
+        <button type="button" id="copy" class="quiet">Copy note</button>
+      </div>
+      <p id="status" class="soft" role="status"></p>
+    </form>
+  </div>
 </main>
+
+<dialog id="discord" aria-labelledby="discord-title">
+  <form method="dialog" id="discord-form">
+    <h2 id="discord-title">Connect a Discord channel</h2>
+    <div id="discord-off">
+      <p>Send recordings to a channel with one click. You need the channel’s webhook link. Someone who manages the server can make one:</p>
+      <ol>
+        <li>In Discord, open the channel’s settings (Edit Channel).</li>
+        <li>Choose Integrations, then Webhooks, then New Webhook.</li>
+        <li>Choose Copy Webhook URL and paste it here.</li>
+      </ol>
+      <label for="hook">Webhook link</label>
+      <input id="hook" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://discord.com/api/webhooks/…" aria-describedby="hook-help hook-error">
+      <p id="hook-error" class="error" role="alert"></p>
+      <p id="hook-help" class="soft">Keep this link private: anyone who has it can post in the channel. It’s saved only in this browser.</p>
+      <div class="ends"><button value="close" class="quiet" formnovalidate>Close</button><button type="button" id="hook-save" class="main">Connect</button></div>
+    </div>
+    <div id="discord-on" hidden>
+      <p>Recordings go to the channel connected to <strong id="hook-name"></strong>.</p>
+      <div class="ends"><button type="button" id="hook-forget" class="quiet">Disconnect</button><button value="close" class="main">Done</button></div>
+    </div>
+  </form>
+</dialog>
 <script type="module" src="app.js"></script>
 </body>
 </html>
