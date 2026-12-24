@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recording Compressor</title>
+<meta name="description" content="Shrink a screen recording to under 20 MB so it can be sent on Discord. Works inside your browser.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230b6e69'/><path d='M12 9l11 7-11 7z' fill='white'/></svg>">
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: light-dark(#eef2f4, #10171c); --card: light-dark(#ffffff, #18222a); --ink: light-dark(#16232c, #e6edf1);
+    --soft: light-dark(#53646f, #9db0bc); --line: light-dark(#c4d0d7, #34444f); --accent: light-dark(#0b6e69, #4cc2b9);
+    --on-accent: light-dark(#ffffff, #08211f); --bad: light-dark(#a3271c, #ff9d92);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 1rem/1.55 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 42rem; margin: 0 auto; padding: clamp(1.5rem, 6vw, 4rem) 1.25rem; }
+  h1 { font-size: clamp(1.7rem, 5vw, 2.3rem); line-height: 1.15; letter-spacing: -.02em; margin: 0 0 .5rem; text-wrap: balance; }
+  h2 { font-size: 1.25rem; margin: 0; }
+  p { margin: 0 0 1rem; }
+  .soft { color: var(--soft); }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1.5rem; margin-top: 1.5rem; }
+  #drop { display: grid; place-items: center; gap: .35rem; min-height: 15rem; text-align: center; border: 2px dashed var(--line); cursor: pointer; }
+  #drop:hover, #drop.over { border-color: var(--accent); }
+  #drop:focus-within { outline: 3px solid var(--accent); outline-offset: 3px; }
+  #drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  #drop > span { display: block; }
+  .button { display: inline-block; border: 0; border-radius: 9px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; padding: .7rem 1.2rem; text-decoration: none; cursor: pointer; }
+  .button:focus-visible, .link:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .link { background: none; border: 0; padding: .4rem 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }
+  .name { overflow-wrap: anywhere; font-weight: 600; margin: 0; }
+  progress { width: 100%; height: .8rem; margin: 1rem 0 .5rem; accent-color: var(--accent); }
+  .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; font-variant-numeric: tabular-nums; }
+  .sizes { font-size: 1.5rem; font-weight: 650; letter-spacing: -.01em; margin: .25rem 0 .5rem; font-variant-numeric: tabular-nums; }
+  .file { border-top: 1px solid var(--line); padding-top: 1.25rem; margin-top: 1.25rem; }
+  video { display: block; width: 100%; max-height: 24rem; background: #000; border-radius: 8px; margin: .75rem 0 1rem; }
+  #result:focus { outline: none; }
+  #error { border-color: var(--bad); }
+  #error h2 { color: var(--bad); margin-bottom: .5rem; }
+  ol { padding-left: 1.3rem; margin: 0; }
+  li { margin-bottom: .35rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Make a recording small enough for Discord</h1>
+  <p class="soft">Shrinks a screen recording to under 20 MB and keeps the text readable. Your video stays on this computer.</p>
+
+  <label id="drop" class="panel">
+    <input id="pick" type="file" accept="video/*,.mp4,.webm,.mkv,.mov">
+    <span>
+      <span class="button">Choose a recording</span>
+      <span class="soft" style="display:block;margin-top:.9rem">or drop it here. Snipping Tool saves them in Videos &gt; Screen Recordings.</span>
+    </span>
+  </label>
+
+  <section id="working" class="panel" hidden>
+    <p class="name" id="working-name"></p>
+    <progress id="bar" max="1" value="0" aria-label="Compressing"></progress>
+    <div class="row soft"><span id="percent">0%</span><span id="left">Starting…</span></div>
+    <p class="soft" style="margin:1rem 0 0">Keep this tab open until it finishes.</p>
+  </section>
+
+  <section id="result" class="panel" tabindex="-1" hidden>
+    <h2 id="result-title"></h2>
+    <p class="sizes" id="sizes"></p>
+    <p class="soft" id="result-note"></p>
+    <div id="files"></div>
+    <button class="link again" type="button">Compress another recording</button>
+  </section>
+
+  <section id="error" class="panel" role="alert" hidden>
+    <h2>That didn’t work</h2>
+    <p id="error-text"></p>
+    <button class="button again" type="button">Try another recording</button>
+  </section>
+
+  <section class="panel">
+    <h2 style="margin-bottom:.6rem">How to send it</h2>
+    <ol>
+      <li>Record with the Snipping Tool, same as before.</li>
+      <li>Choose the recording here and wait for it to finish.</li>
+      <li>Play it to check that you can read everything.</li>
+      <li>Download it, then drop it in Discord.</li>
+    </ol>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
