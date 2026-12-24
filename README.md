@@ -14,7 +14,8 @@ A web page that shrinks a screen recording to under 20 MB, so it can be sent on 
 |---|---|
 | `index.html` | The page and its styles |
 | `app.js` | Buttons, progress and results |
-| `compress.js` | The compression: AV1 video, small mono sound, one-minute chunks done at the same time |
+| `compress.js` | Splits the work into one-minute chunks, shrinks the sound and puts the final file together |
+| `chunk-worker.js` | Compresses one chunk to AV1 in the background. Several run at the same time |
 | `parts.js` | The size limit and how a long video is split |
 | `parts.test.mjs` | Test for the splitting. Run with `node --test` |
 | `mediabunny.min.js` | [Mediabunny](https://mediabunny.dev) 1.66.8, reads and writes video files (MPL-2.0, see `mediabunny-LICENSE.txt`) |

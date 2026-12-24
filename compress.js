@@ -3,7 +3,7 @@ import { groupParts } from './parts.js';
 
 const CHUNK = 60;                 // seconds; each chunk is compressed on its own, so several run at once
 const MAX_W = 1920, MAX_H = 1200; // bigger screens are scaled down to this
-const WORKERS = Math.min(6, Math.max(2, Math.floor((navigator.hardwareConcurrency || 4) / 2)));
+const WORKERS = Math.min(8, Math.max(2, (navigator.hardwareConcurrency || 4) - 2));
 
 export class UserError extends Error {}
 
@@ -21,7 +21,6 @@ export async function compress(file, onProgress = () => {}) {
   const scale = Math.min(1, MAX_W / video.displayWidth, MAX_H / video.displayHeight);
   const width = Math.floor(video.displayWidth * scale / 2) * 2;
   const height = Math.floor(video.displayHeight * scale / 2) * 2;
-  const resize = width !== video.displayWidth || height !== video.displayHeight;
 
   const config = {
     codec: 'av01.0.12M.08', width, height, framerate: fps, bitrate: 80_000, bitrateMode: 'constant',
@@ -33,56 +32,34 @@ export async function compress(file, onProgress = () => {}) {
 
   const frames = Math.max(1, Math.ceil(duration * fps));
   const perChunk = CHUNK * fps;
-  const chunks = Array.from({ length: Math.ceil(frames / perChunk) }, () => ({ video: [], audio: [], bytes: 0 }));
-  let done = 0, next = 0, failed = null;
+  const chunks = Array.from({ length: Math.ceil(frames / perChunk) });
+  let done = 0, next = 0;
 
-  async function encodeChunk(i) {
-    const first = i * perChunk, last = Math.min(frames, first + perChunk);
-    const encoder = new VideoEncoder({
-      output: (packet, meta) => {
-        chunks[i].video.push([MB.EncodedPacket.fromEncodedChunk(packet), meta]);
-        chunks[i].bytes += packet.byteLength + 16;
-      },
-      error: e => { failed ??= e; },
-    });
-    encoder.configure(config);
-    const canvas = resize ? new OffscreenCanvas(width, height) : null;
-    const context = canvas?.getContext('2d', { alpha: false });
-    const times = Array.from({ length: last - first }, (_, k) => (first + k) / fps);
-    let n = first;
-    try {
-      for await (const sample of new MB.VideoSampleSink(video).samplesAtTimestamps(times)) {
-        if (failed) throw failed;
-        if (sample) {
-          const timing = { timestamp: Math.round(n / fps * 1e6), duration: Math.round(1e6 / fps) };
-          let frame;
-          if (canvas) {
-            sample.draw(context, 0, 0, width, height);
-            frame = new VideoFrame(canvas, timing);
-          } else {
-            const original = sample.toVideoFrame();
-            frame = new VideoFrame(original, timing);
-            original.close();
-          }
-          encoder.encode(frame);
-          frame.close();
-          sample.close();
-        }
-        n++;
-        onProgress(++done / frames);
-        while (encoder.encodeQueueSize > 4 && !failed) await new Promise(r => encoder.addEventListener('dequeue', r, { once: true }));
-      }
-      await encoder.flush();
-    } catch (e) {
-      failed ??= e;
-      throw failed;
-    } finally {
-      if (encoder.state !== 'closed') encoder.close();
+  const workers = Array.from({ length: Math.min(WORKERS, chunks.length) }, () => new Worker(new URL('./chunk-worker.js', import.meta.url), { type: 'module' }));
+  const run = (worker, i) => new Promise((resolve, reject) => {
+    worker.onerror = e => reject(new Error(e.message || 'a background worker stopped'));
+    worker.onmessage = ({ data }) => {
+      if (data.progress) onProgress(++done / frames);
+      else if (data.error) reject(new Error(data.error));
+      else resolve(data);
+    };
+    worker.postMessage({ file, config, first: i * perChunk, last: Math.min(frames, (i + 1) * perChunk) });
+  });
+  const work = async worker => {
+    while (next < chunks.length) {
+      const i = next++;
+      const { packets, meta } = await run(worker, i);
+      const video = packets.map(p => new MB.EncodedPacket(p.data, p.type, p.timestamp, p.duration));
+      chunks[i] = { video, meta, audio: [], bytes: packets.reduce((sum, p) => sum + p.data.byteLength + 16, 0) };
     }
-  }
-  const worker = async () => { while (next < chunks.length && !failed) await encodeChunk(next++); };
+  };
 
-  const [sound] = await Promise.all([compressSound(input), ...Array.from({ length: WORKERS }, worker)]);
+  let sound;
+  try {
+    [sound] = await Promise.all([compressSound(input), ...workers.map(work)]);
+  } finally {
+    workers.forEach(w => w.terminate());
+  }
 
   for (const packet of sound?.packets ?? []) {
     const chunk = chunks[Math.min(chunks.length - 1, Math.max(0, Math.floor(packet.timestamp / CHUNK)))];
@@ -127,7 +104,7 @@ async function writeFile(name, chunks, start, soundConfig) {
   await output.start();
   const shift = packet => packet.clone({ timestamp: Math.max(0, packet.timestamp - start) });
   const addPicture = async () => {
-    for (const c of chunks) for (const [packet, meta] of c.video) await picture.add(shift(packet), meta);
+    for (const c of chunks) for (const packet of c.video) await picture.add(shift(packet), c.meta);
     picture.close();
   };
   const addSound = async () => {
